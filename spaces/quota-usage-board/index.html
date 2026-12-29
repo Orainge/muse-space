@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>额度使用看板</title>
+<!--
+  额度使用看板 · 页面参考实现（单文件、零外部依赖）
+  复刻时：页面结构 / 样式 / 文案 / 交互逐字照搬本文件，只替换下方「数据适配层」，
+  把示例数据换成 actions.md 的 getData 返回、savePrefs 保存偏好、requestRefresh 触发刷新。
+  交互细节以 SPEC.md 为准；本文件与 SPEC.md 如有出入，以 SPEC.md 为准并回报。
+-->
+<style>
+:root{
+  --bg:#eef1f4; --ink:#16202a; --accent:#1d6fb8;
+  --card:#ffffff; --border:#d8dee5; --muted:#75828f; --track:#d8dee5;
+  --band:#eef4fa; --on-accent:#ffffff;
+  --chat:#1d6fb8; --exec:#dd7a2e; --bgcat:#7c5cbf; --other:#75828f;
+}
+html[data-theme="dark"]{
+  --bg:#141a21; --ink:#e8eef4; --accent:#5ea8dd;
+  --card:#1d2630; --border:#2c3947; --muted:#9aa8b5; --track:#2c3947;
+  --band:#22303f; --on-accent:#0d141b;
+  --chat:#5ea8dd; --exec:#eda15e; --bgcat:#a58ae0; --other:#9aa8b5;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-text-size-adjust:100%;
+}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px calc(16px + env(safe-area-inset-bottom))}
+header{
+  position:sticky; top:0; z-index:40; background:var(--bg);
+  padding-top:14px;
+}
+.title-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:24px;font-weight:700;margin:0}
+.icon-btns{display:flex;gap:8px;position:relative}
+.icon-btn{
+  width:34px;height:34px;border-radius:50%;border:1px solid var(--border);
+  background:var(--card);color:var(--ink);font-size:14px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit;
+}
+.icon-btn:active{transform:scale(.96)}
+.pop{
+  position:absolute;top:42px;right:0;z-index:60;min-width:190px;
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.18);padding:6px;
+}
+.pop[hidden]{display:none}
+.pop button{
+  display:flex;width:100%;align-items:center;justify-content:space-between;gap:16px;
+  border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;
+  padding:9px 10px;border-radius:8px;cursor:pointer;text-align:left;white-space:nowrap;
+}
+.pop button.sel{color:var(--accent);font-weight:600;background:var(--band)}
+.tabs{display:flex;gap:8px;margin:16px 0 14px}
+.tab{
+  flex:1;border:1px solid var(--border);background:var(--card);color:var(--ink);
+  border-radius:999px;padding:8px 4px;font:inherit;font-size:14px;cursor:pointer;white-space:nowrap;
+}
+.tab.sel{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.card{
+  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:18px;margin-bottom:14px;
+}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.card-label{font-size:14px;color:var(--muted)}
+.stats-time{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
+.big-pct{font-size:46px;font-weight:700;line-height:1.15;margin:10px 0 12px}
+.bar{height:10px;border-radius:5px;background:var(--track);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent);border-radius:5px}
+.remain{font-size:13px;color:var(--muted);margin-top:10px}
+.kv-row{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  font-size:14px;padding-top:12px;margin-top:12px;border-top:1px solid var(--border);
+}
+.kv-row:first-of-type{border-top:0}
+.note-btn{
+  border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;
+  cursor:pointer;padding:2px 4px;
+}
+.extra-balance{font-size:24px;font-weight:700;margin-top:8px}
+.entry{
+  display:flex;justify-content:space-between;align-items:center;width:100%;
+  background:var(--card);border:1px solid var(--border);border-radius:14px;
+  padding:16px 18px;margin-bottom:14px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer;
+}
+.entry .chev{color:var(--muted);font-size:18px}
+.entry .left{display:flex;align-items:center;gap:10px}
+.selector{
+  display:flex;align-items:center;gap:8px;
+}
+.selector .range{
+  border:0;background:transparent;color:var(--ink);font:inherit;cursor:pointer;
+  text-align:left;padding:2px 0;line-height:1.35;
+}
+.selector .range .d1{font-size:15px;font-weight:600;display:block}
+.selector .range .d2{font-size:13px;color:var(--muted);display:block}
+.arrow-btn{
+  width:30px;height:30px;border-radius:50%;border:1px solid var(--border);
+  background:var(--card);color:var(--ink);cursor:pointer;font-size:15px;flex:none;padding:0;
+}
+.arrow-btn:disabled{opacity:.3;cursor:default}
+.state-msg{padding:48px 18px;text-align:center;color:var(--muted);font-size:15px}
+.state-msg button{border:0;background:transparent;color:var(--accent);font:inherit;cursor:pointer;padding:0}
+/* 浮窗 */
+.overlay{
+  position:fixed;inset:0;z-index:80;background:rgba(10,16,22,.45);
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.overlay[hidden]{display:none}
+.sheet{
+  background:var(--card);color:var(--ink);width:100%;max-width:640px;max-height:88vh;
+  border-radius:16px 16px 0 0;display:flex;flex-direction:column;overflow:hidden;
+}
+@media(min-width:641px){
+  .overlay{align-items:center;padding:20px}
+  .sheet{border-radius:16px}
+}
+.sheet-head{
+  display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+  padding:16px 18px 10px;border-bottom:1px solid var(--border);flex:none;
+}
+.sheet-title{font-size:17px;font-weight:700}
+.sheet-sub{font-size:13px;color:var(--muted);margin-top:3px}
+.close-x{border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer;padding:0 2px;line-height:1}
+.sheet-body{overflow-y:auto;padding:8px 18px calc(18px + env(safe-area-inset-bottom))}
+.note-sheet{max-width:460px}
+.note-body{font-size:14px;line-height:1.75}
+.note-body ul{margin:0;padding-left:20px}
+.confirm-sheet{max-width:420px}
+.confirm-body{font-size:15px;line-height:1.7;padding-top:14px}
+.confirm-actions{display:flex;gap:10px;margin-top:18px}
+.btn{
+  flex:1;border:1px solid var(--border);background:var(--card);color:var(--ink);
+  border-radius:10px;padding:11px;font:inherit;font-size:15px;cursor:pointer;
+}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+/* 分类明细 */
+.tree{border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-top:8px}
+.trow{
+  display:flex;align-items:center;gap:8px;width:100%;text-align:left;
+  border:0;border-bottom:1px solid var(--border);background:var(--card);color:var(--ink);
+  font:inherit;font-size:14px;padding:12px 14px;cursor:pointer;
+}
+.trow:last-child{border-bottom:0}
+.trow.static{cursor:default}
+.trow.l2{background:var(--band);padding-left:34px}
+.trow.l3{background:var(--band);padding-left:54px}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.tname{flex:1;min-width:0}
+.tval{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.tval b{color:var(--ink);font-weight:600}
+.caret{color:var(--muted);font-size:12px;width:14px;text-align:center;flex:none}
+.empty-note{padding:36px 12px;text-align:center;color:var(--muted);font-size:14px}
+/* 饼图 */
+.pie-wrap{display:flex;justify-content:center;padding:6px 0 2px}
+.pie-wrap svg{max-width:100%;height:auto}
+.pie-hint{text-align:center;color:var(--muted);font-size:13px;margin:2px 0 8px}
+.pie-detail{border-top:1px solid var(--border);margin-top:6px;padding-top:4px}
+.pie-detail .head-row{
+  display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:10px 2px;
+}
+.pie-detail .head-row .tval{margin-left:auto}
+.pie-detail .sub-row{
+  display:flex;align-items:center;gap:8px;font-size:14px;padding:9px 2px 9px 26px;
+  border-top:1px solid var(--border);width:100%;background:transparent;border-left:0;border-right:0;border-bottom:0;
+  color:var(--ink);font-family:inherit;text-align:left;cursor:pointer;
+}
+.pie-detail .sub-row.static{cursor:default}
+.pie-detail .proj-row{padding-left:46px;color:var(--muted)}
+/* 选择周期 */
+.period-group{margin-top:6px}
+.period-head{
+  display:flex;justify-content:space-between;align-items:center;width:100%;
+  border:0;background:transparent;color:var(--ink);font:inherit;font-size:15px;font-weight:600;
+  padding:11px 2px;cursor:pointer;
+}
+.period-head.month{font-size:14px;padding-left:16px}
+.period-item{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;
+  border:0;border-top:1px solid var(--border);background:transparent;color:var(--ink);
+  font:inherit;font-size:14px;padding:12px 2px 12px 32px;cursor:pointer;text-align:left;
+}
+.period-item .check{color:var(--accent);font-weight:700;width:18px;flex:none}
+.period-item .tval{margin-left:auto}
+/* 日历 */
+.cal-head{display:flex;justify-content:space-between;align-items:center;padding:10px 0}
+.cal-title{font-size:16px;font-weight:700}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-wd{text-align:center;font-size:12px;color:var(--muted);padding:6px 0}
+.cal-day{
+  aspect-ratio:1;border:1px solid transparent;background:transparent;color:var(--ink);
+  border-radius:10px;font:inherit;font-size:14px;cursor:pointer;padding:0;
+}
+.cal-day:disabled{color:var(--muted);opacity:.35;cursor:default}
+.cal-day.sel{background:var(--accent);color:var(--on-accent);font-weight:700}
+.cal-day.today{border-color:var(--accent)}
+.cal-foot{font-size:12px;color:var(--muted);text-align:center;padding:12px 0 2px}
+/* 走势 */
+.caps{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.cap{
+  border:1px solid var(--border);background:var(--card);color:var(--ink);
+  border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;cursor:pointer;
+}
+.cap.sel{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.caps .spacer{flex:1}
+.trend-hint{font-size:12px;color:var(--muted);text-align:center;margin-top:8px}
+.trend-svg{width:100%;height:auto;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.trend-tip{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  border-top:1px solid var(--border);margin-top:10px;padding-top:12px;font-size:14px;
+}
+.trend-tip button{border:0;background:transparent;color:var(--accent);font:inherit;cursor:pointer;padding:0;white-space:nowrap}
+.toast{
+  position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  z-index:120;background:var(--ink);color:var(--bg);font-size:14px;
+  padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25);white-space:nowrap;
+}
+.toast[hidden]{display:none}
+@media(max-width:640px){
+  .wrap{padding-left:14px;padding-right:14px}
+  h1{font-size:20px}
+  .tab{font-size:12.5px;padding:8px 2px}
+  .tabs{gap:6px}
+  .card{padding:14px}
+  .big-pct{font-size:40px}
+  .selector .range .d1,.selector .range .d2{display:inline;font-size:14px}
+  .selector .range .d2{margin-left:6px}
+  .sheet-body{padding-left:14px;padding-right:14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title-row">
+      <h1>额度使用看板</h1>
+      <div class="icon-btns">
+        <button class="icon-btn" id="btn-unit" title="单位" aria-label="单位">B</button>
+        <button class="icon-btn" id="btn-tz" title="时区" aria-label="时区">时</button>
+        <button class="icon-btn" id="btn-refresh" title="刷新" aria-label="刷新">↻</button>
+        <button class="icon-btn" id="btn-theme" title="切换到深色模式" aria-label="切换到深色模式">◐</button>
+        <div class="pop" id="pop" hidden></div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </header>
+  <main id="main"><div class="state-msg">加载中…</div></main>
+</div>
+
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet"></div></div>
+<div class="overlay" id="note-overlay" hidden style="z-index:100"><div class="sheet note-sheet" id="note-sheet"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ================================================================
+   示例数据区（EXAMPLE_DATA）：全部为假数、假项目名，仅供演示版式与交互。
+   示例数据，复刻时替换 —— 不要把这里的任何数值写入复刻者的空间。
+   数据形状与 actions.md 的 getData 返回一致：
+   quota / coverage / hourCats / hourProjects / quotaLog / prefs / refresh。
+   ================================================================ */
+var CST = 8 * 3600;                       // 北京时间 UTC+8（秒）
+function cstEpoch(y, mo, d, h, mi) {        // 北京时间墙钟 -> epoch 秒
+  return Date.UTC(y, mo - 1, d, h || 0, mi || 0) / 1000 - CST;
+}
+var EXAMPLE_RESET_AT = cstEpoch(2026, 1, 8, 5, 0);    // 示例重置时刻：1月8日 05:00
+var EXAMPLE_STATS_AT = cstEpoch(2026, 1, 7, 4, 30);   // 示例统计时间：1月7日 04:30
+var WEEK = 604800;
+
+/* 示例用量：按天生成小时桶（每天一个代表小时桶，分类比例固定加扰动）。
+   覆盖约 5 周；覆盖内有一天零使用；当前周总量恰为 1.23 B。 */
+function makeExampleUsage() {
+  var startWeek = EXAMPLE_RESET_AT - 5 * WEEK;        // 覆盖起始周
+  var cats = [
+    ["chat", "main", .16], ["chat", "side", .34], ["chat", "mail", .04], ["chat", "voice", .02],
+    ["exec", "subagent", .20], ["exec", "browser", .06], ["exec", "space", .05],
+    ["bg", "selfimprove", .06], ["bg", "feed", .03],
+    ["other", "", .04]
+  ];
+  var hourCats = [], hourProjects = [];
+  var seed = 7;
+  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  var dayTotals = [];
+  for (var d = 0; d < 35; d++) {
+    var dayStart = startWeek + d * 86400;
+    var bucketTs = dayStart + 7 * 3600;               // 代表小时桶（UTC 整点）
+    if (bucketTs > EXAMPLE_STATS_AT) {
+      /* 统计日当天凌晨的部分用量：桶在统计时间之前 */
+      if (dayStart - 2 * 3600 <= EXAMPLE_STATS_AT)
+        dayTotals.push({ dayStart: dayStart, bucketTs: EXAMPLE_STATS_AT - 5400, total: Math.round(0.05e9) });
+      break;
+    }
+    var total = Math.round((0.10 + rnd() * 0.22) * 1e9);
+    if (d === 17) total = 0;                          // 覆盖内零使用日
+    dayTotals.push({ dayStart: dayStart, bucketTs: bucketTs, total: total });
+  }
+  /* 当前周（最后 7 天内已发生的）缩放为恰好 1.23 B */
+  var curStart = EXAMPLE_RESET_AT - WEEK, curSum = 0, i, j;
+  for (i = 0; i < dayTotals.length; i++) if (dayTotals[i].dayStart >= curStart) curSum += dayTotals[i].total;
+  for (i = 0; i < dayTotals.length; i++) {
+    if (dayTotals[i].dayStart >= curStart)
+      dayTotals[i].total = Math.round(dayTotals[i].total * 1.23e9 / curSum);
+  }
+  var drift = 0;
+  for (i = 0; i < dayTotals.length; i++)
+    if (dayTotals[i].dayStart >= curStart) drift += dayTotals[i].total;
+  for (i = dayTotals.length - 1; i >= 0; i--) {
+    if (dayTotals[i].dayStart >= curStart && dayTotals[i].total > 0) {
+      dayTotals[i].total += 1230000000 - drift; break;
+    }
+  }
+  for (i = 0; i < dayTotals.length; i++) {
+    var dt = dayTotals[i];
+    if (!dt.total) continue;
+    var hourTs = dt.bucketTs;
+    var weights = cats.map(function (c) { return c[2] * (0.85 + rnd() * 0.3); });
+    var wSum = weights.reduce(function (a, b) { return a + b; }, 0);
+    var assigned = 0;
+    for (j = 0; j < cats.length; j++) {
+      var tok = j === cats.length - 1 ? dt.total - assigned
+        : Math.round(dt.total * weights[j] / wSum);
+      if (j < cats.length - 1) assigned += tok;
+      if (tok <= 0) continue;
+      hourCats.push({ hour_ts: hourTs, cat1: cats[j][0], cat2: cats[j][1], tokens: tok });
+      if (cats[j][1] === "side") {
+        var a = Math.round(tok * 0.6);
+        hourProjects.push({ hour_ts: hourTs, project: "示例项目甲", tokens: a });
+        hourProjects.push({ hour_ts: hourTs, project: "示例项目乙", tokens: tok - a });
+      }
+    }
+  }
+  return {
+    hourCats: hourCats, hourProjects: hourProjects,
+    coverage: { start_hour: startWeek, end_hour: Math.floor(EXAMPLE_STATS_AT / 3600) * 3600 }
+  };
+}
+/* 示例额度日志：每天 04:30（北京时间）一条；只从两周前开始记录，
+   更早的周 / 日免费与额外额度使用量显示「无数据」。当前周额外使用量恰为 0.50 B。 */
+function makeExampleQuotaLog() {
+  var log = [], balance = 21.6e9;
+  var firstDay = EXAMPLE_RESET_AT - 2 * WEEK;         // 记录开始的周
+  for (var t = firstDay - 1800; t <= EXAMPLE_STATS_AT; t += 86400) {
+    var weekEnd = EXAMPLE_RESET_AT - Math.floor((EXAMPLE_RESET_AT - t - 1) / WEEK) * WEEK;
+    var into = (t - (weekEnd - WEEK)) / WEEK;         // 本周已进行比例
+    var pct = Math.min(96, Math.round(into * (weekEnd === EXAMPLE_RESET_AT ? 44 : 88)));
+    if (t === EXAMPLE_STATS_AT) pct = 42;
+    balance -= 0.08e9;
+    log.push({ ts: t, free_used_pct: pct, extra_balance_tokens: Math.round(balance), reset_at: weekEnd });
+  }
+  /* 校准：当前周开始时余额 20.5 B、最新 20 B，差值 0.50 B */
+  var curStart = EXAMPLE_RESET_AT - WEEK;
+  for (var i = 0; i < log.length; i++) {
+    if (log[i].ts <= curStart) log[i].extra_balance_tokens = 20500000000 + Math.round((curStart - 1800 - log[i].ts) / 86400) * 100000000;
+    else log[i].extra_balance_tokens = 20500000000 - Math.round((log[i].ts - curStart) / 86400) * 70000000;
+  }
+  log[log.length - 1].extra_balance_tokens = 20000000000;
+  return log;
+}
+var EXAMPLE_USAGE = makeExampleUsage();
+var EXAMPLE_DATA = {
+  quota: {
+    free_used_pct: 42,
+    extra_balance_tokens: 20000000000,
+    reset_at: EXAMPLE_RESET_AT,
+    stats_at: EXAMPLE_STATS_AT
+  },
+  coverage: EXAMPLE_USAGE.coverage,
+  hourCats: EXAMPLE_USAGE.hourCats,
+  hourProjects: EXAMPLE_USAGE.hourProjects,
+  quotaLog: makeExampleQuotaLog(),
+  prefs: { unit: "b", tz: "cst", theme: "system" },
+  refresh: { status: "done", error: null }
+};
+
+/* ================================================================
+   数据适配层（复刻时只改这一段，渲染逻辑与样式不要改）
+   - loadData()      -> 调 actions.md 的 getData，返回同形状快照；
+                        quota 为 null 时页面显示初始空状态文案。
+   - savePrefs(p)    -> 调 savePrefs，把 unit/tz/theme 存空间数据库
+                        （本地存储只作即时缓存，不得作为唯一依据）。
+   - requestRefresh()-> 二次确认后调 requestRefresh 触发后台重新统计，
+                        完成后重新 loadData() 刷新页面；失败保留旧数据。
+   下面是示例实现：直接返回 EXAMPLE_DATA，不写任何真实数据。
+   ================================================================ */
+function loadData() {
+  /* 复刻时替换为：return callAction("getData"); */
+  var q = new URLSearchParams(location.search).get("state");
+  if (q === "empty") return Promise.resolve({ quota: null, coverage: null, hourCats: [], hourProjects: [], quotaLog: [], prefs: EXAMPLE_DATA.prefs, refresh: { status: "idle", error: null } });
+  if (q === "error") return Promise.reject(new Error("example"));
+  return Promise.resolve(EXAMPLE_DATA);
+}
+function savePrefs(patch) {
+  /* 复刻时替换为：return callAction("savePrefs", patch); */
+  try {
+    var cur = JSON.parse(localStorage.getItem("quota-board-prefs") || "{}");
+    localStorage.setItem("quota-board-prefs", JSON.stringify(Object.assign(cur, patch)));
+  } catch (e) {}
+  return Promise.resolve(patch);
+}
+function requestRefresh() {
+  /* 复刻时替换为：return callAction("requestRefresh"); 完成后 loadData() 重渲染 */
+  return new Promise(function (res) { setTimeout(res, 900); });
+}
+/* ================================================================
+   以下为页面渲染与交互逻辑（复刻时不要改结构 / 样式 / 文案）
+   ================================================================ */
+var CATS = [
+  { id: "chat", name: "聊天", color: "var(--chat)", subs: [
+    { id: "main", name: "主聊天" }, { id: "side", name: "旁聊" },
+    { id: "mail", name: "邮件" }, { id: "voice", name: "语音" } ] },
+  { id: "exec", name: "任务", color: "var(--exec)", subs: [
+    { id: "subagent", name: "子代理" }, { id: "browser", name: "浏览器任务" },
+    { id: "space", name: "创建空间" } ] },
+  { id: "bg", name: "后台任务", color: "var(--bgcat)", subs: [
+    { id: "selfimprove", name: "背景自我改进" }, { id: "feed", name: "动态" } ] },
+  { id: "other", name: "其他", color: "var(--other)", subs: [] }
+];
+var NOTES = {
+  "总使用量": "输入与输出 token 的总量，非额度实际扣减量，实际消耗以额度百分比为准。",
+  "额外额度使用量-week": [
+    "每次重新统计（手动刷新或每天自动更新）时，都会记录当时额外额度的余额。",
+    "某周的额外额度使用量 = 该周开始时（或之前最近一次记录）的余额 − 该周结束时（或之后最近一次记录，本周用最新余额）的余额。",
+    "开始记录之前的周没有足够数据，显示「无数据」。若期间额外额度有新增，差值可能为负。"
+  ],
+  "额外额度使用量-day": [
+    "每次重新统计（手动刷新或每天自动更新）时，都会记录当时额外额度的余额。",
+    "某天的额外额度使用量 = 当天开始时（或之前最近一次记录）的余额 − 当天结束时（或之后最近一次记录）的余额。",
+    "开始记录之前的天没有足够数据，显示「无数据」。若期间额外额度有新增，差值可能为负。"
+  ],
+  "免费额度使用量": [
+    "免费额度只有按周的百分比，没有官方的每日数值。",
+    "每天自动更新时记录当时的已用百分比，相邻两天相减，就是当天的使用量。",
+    "精度为整数百分点：涨幅小的天可能显示 0%，或攒到下一天一起跳。",
+    "开始记录之前的天没有数据，显示「无数据」；当天还没到下一次记录时也显示「无数据」。"
+  ],
+  "聊天": "对话类消耗。",
+  "任务": "为完成任务派出的执行类消耗。",
+  "后台任务": "后台自动运行的任务消耗。",
+  "其他": "未归入任何分类的消耗。",
+  "主聊天": "主聊天会话的消耗。",
+  "旁聊": "旁聊会话的消耗，按项目拆分。",
+  "邮件": "通过 Muse 邮箱收发邮件、处理邮件任务的消耗。",
+  "语音": "语音会话的消耗。",
+  "子代理": "派给子代理并行或后台处理任务的消耗。",
+  "浏览器任务": "用浏览器打开网页、操作网站完成任务的消耗。",
+  "创建空间": "创建或修改空间（页面/应用）时构建任务的消耗。",
+  "背景自我改进": "后台自我改进任务（整理记忆、总结经验等）的消耗。",
+  "动态": "后台定期生成用于在动态页面查看的短帖子（资讯摘要、提醒、想法等）的消耗。"
+};
+var TZS = {
+  utc: { label: "UTC", short: "UTC", offset: 0 },
+  cst: { label: "北京时间（UTC+8）", short: "北京时间", offset: 8 * 3600 },
+  pst: { label: "太平洋时间（PST）", short: "太平洋时间", offset: -8 * 3600 }
+};
+var UNITS = [
+  { id: "b", label: "B(十亿)" }, { id: "yi", label: "亿" }, { id: "ge", label: "个" }
+];
+var TABS = ["本周概览", "每周数据", "每日数据", "使用量走势"];
+
+var state = {
+  data: null, tab: 0,
+  prefs: { unit: "b", tz: "cst", theme: "system" },
+  weekStart: null,          // 每周数据所选周开始 epoch
+  dayStart: null,           // 每日数据所选日开始 epoch（所选时区午夜）
+  expand: { overview: {}, weekly: {}, daily: {} },
+  pieSel: null,
+  trend: { mode: "day", metric: "total", range: 30, view: null, tip: null },
+  calMonth: null, periodOpen: {}
+};
+var $ = function (id) { return document.getElementById(id); };
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+  });
+}
+/* ---------- 时区与格式化 ---------- */
+function tzOff() { return TZS[state.prefs.tz].offset; }
+function tzDate(ts) { return new Date((ts + tzOff()) * 1000); }   // 用 getUTC* 读墙钟
+function fmtMD(ts) { var d = tzDate(ts); return (d.getUTCMonth() + 1) + "月" + d.getUTCDate() + "日"; }
+function fmtMDHM(ts) {
+  var d = tzDate(ts), h = d.getUTCHours(), m = d.getUTCMinutes();
+  return fmtMD(ts) + " " + (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+}
+function fmtStatsTime(ts) {
+  var d = tzDate(ts), nowY = tzDate(state.data.quota.stats_at).getUTCFullYear();
+  var y = d.getUTCFullYear() !== nowY ? d.getUTCFullYear() + "年" : "";
+  return "统计时间 " + y + fmtMDHM(ts) + "（" + TZS[state.prefs.tz].short + "）";
+}
+function fmtTokens(n) {
+  if (n === null || n === undefined) return "无数据";
+  var neg = n < 0, v = Math.abs(n), s;
+  if (state.prefs.unit === "b") {
+    var b = v / 1e9;
+    s = (b === 0 ? "0" : b >= 10 ? b.toFixed(2).replace(/\.?0+$/, "") : b.toFixed(2)) + " B";
+  } else if (state.prefs.unit === "yi") {
+    var y = v / 1e8;
+    s = (y === 0 ? "0" : y.toFixed(2).replace(/\.?0+$/, "")) + " 亿";
+  } else {
+    s = Math.round(v).toLocaleString("en-US");
+  }
+  return (neg ? "−" : "") + s;
+}
+function fmtPct(n) {           // 正数不带 + 号，负数带 − 号，0 显示 0%
+  if (n === null || n === undefined) return "无数据";
+  return (n < 0 ? "−" + Math.abs(n) : String(n)) + "%";
+}
+function fmtShare(part, total) {
+  if (!total) return "0%";
+  var p = part / total * 100;
+  return (p >= 10 || p === 0 ? p.toFixed(0) : p.toFixed(1)) + "%";
+}
+/* ---------- 聚合 ---------- */
+function sumRange(start, end) {
+  var d = state.data, byCat = {}, bySub = {}, byProj = {}, total = 0, i, r;
+  for (i = 0; i < d.hourCats.length; i++) {
+    r = d.hourCats[i];
+    if (r.hour_ts >= start && r.hour_ts < end) {
+      byCat[r.cat1] = (byCat[r.cat1] || 0) + r.tokens;
+      bySub[r.cat1 + "/" + r.cat2] = (bySub[r.cat1 + "/" + r.cat2] || 0) + r.tokens;
+      total += r.tokens;
+    }
+  }
+  for (i = 0; i < d.hourProjects.length; i++) {
+    r = d.hourProjects[i];
+    if (r.hour_ts >= start && r.hour_ts < end)
+      byProj[r.project] = (byProj[r.project] || 0) + r.tokens;
+  }
+  return { total: total, byCat: byCat, bySub: bySub, byProj: byProj };
+}
+function curWeekStart() { return state.data.quota.reset_at - WEEK; }
+function weekStarts() {        // 覆盖内全部周开始（含本周），旧 -> 新
+  var cov = state.data.coverage, out = [], s = curWeekStart();
+  while (s + WEEK > cov.start_hour) { out.unshift(s); s -= WEEK; }
+  return out;
+}
+function dayStartOf(ts) {      // 所选时区午夜 epoch
+  var d = tzDate(ts);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 1000 - tzOff();
+}
+function logSorted() {
+  return state.data.quotaLog.slice().sort(function (a, b) { return a.ts - b.ts; });
+}
+function freePctWeek(weekStart) {
+  if (weekStart === curWeekStart()) return state.data.quota.free_used_pct;
+  var log = logSorted(), found = null;
+  for (var i = 0; i < log.length; i++)
+    if (log[i].reset_at === weekStart + WEEK && log[i].ts < weekStart + WEEK) found = log[i];
+  return found ? found.free_used_pct : null;
+}
+function freePctDay(dayStart) {
+  var log = logSorted(), a = null, b = null, i;
+  for (i = 0; i < log.length; i++) {
+    if (log[i].ts <= dayStart) a = log[i];
+    if (log[i].ts <= dayStart + 86400) b = log[i];
+  }
+  if (!a || !b || a === b) return null;
+  if (a.reset_at === b.reset_at) return b.free_used_pct - a.free_used_pct;
+  var finalOld = null;         // 跨重置：旧周最终值 - a + b
+  for (i = 0; i < log.length; i++)
+    if (log[i].reset_at === a.reset_at && log[i].ts < a.reset_at) finalOld = log[i];
+  if (!finalOld) return null;
+  return (finalOld.free_used_pct - a.free_used_pct) + b.free_used_pct;
+}
+function extraUsage(start, end, isCurrent) {
+  var log = logSorted(), startBal = null, endBal = null, i;
+  for (i = 0; i < log.length; i++) if (log[i].ts <= start) startBal = log[i].extra_balance_tokens;
+  if (startBal === null) return null;
+  if (isCurrent) endBal = state.data.quota.extra_balance_tokens;
+  else {
+    for (i = 0; i < log.length; i++) if (log[i].ts >= end) { endBal = log[i].extra_balance_tokens; break; }
+    if (endBal === null)
+      for (i = 0; i < log.length; i++) if (log[i].ts > start) endBal = log[i].extra_balance_tokens;
+  }
+  return endBal === null ? null : startBal - endBal;
+}
+function statsTimeFor(end, isCurrent) {
+  if (isCurrent) return state.data.quota.stats_at;
+  var log = logSorted(), t = null;
+  for (var i = 0; i < log.length; i++) if (log[i].ts < end) t = log[i].ts;
+  return t === null ? end : t;
+}
+/* ---------- 页面渲染 ---------- */
+function noteBtn(key, title) {
+  return '<button class="note-btn" data-note="' + esc(key) + '" data-note-title="' + esc(title) +
+    '" aria-label="' + esc(title) + '备注">ⓘ</button>';
+}
+function quotaCard(o) {
+  /* o: {selectorHtml, freePct, statsTs, remainHtml, total, extra, extraNoteKey} */
+  var pctHtml = o.freePct === null ? "无数据" : fmtPct(o.freePct);
+  var barW = o.freePct === null ? 0 : Math.max(0, Math.min(100, o.freePct));
+  return '<section class="card">' +
+    '<div class="card-top"><div>' + (o.selectorHtml || '<div class="card-label">免费额度使用量</div>') +
+    '</div><div class="stats-time">' + esc(fmtStatsTime(o.statsTs)) + '</div></div>' +
+    (o.selectorHtml ? '<div class="card-label" style="margin-top:10px">免费额度使用量' +
+      noteBtn("免费额度使用量", "免费额度使用量") + '</div>' : '') +
+    '<div class="big-pct">' + pctHtml + '</div>' +
+    '<div class="bar"><i style="width:' + barW + '%"></i></div>' +
+    (o.remainHtml || '') +
+    '<div class="kv-row"><span>总使用量' + noteBtn("总使用量", "总使用量") +
+    '</span><span>' + fmtTokens(o.total) + '</span></div>' +
+    '<div class="kv-row"><span>额外额度使用量' + noteBtn(o.extraNoteKey, "额外额度使用量") +
+    '</span><span>' + fmtTokens(o.extra) + '</span></div>' +
+    '</section>';
+}
+function entryRows(ctx) {
+  return '<button class="entry" data-open="detail" data-ctx="' + ctx + '">' +
+    '<span class="left"><span aria-hidden="true">☰</span>分类明细</span><span class="chev">›</span></button>' +
+    '<button class="entry" data-open="pie" data-ctx="' + ctx + '">' +
+    '<span class="left"><span aria-hidden="true">◔</span>分类饼图</span><span class="chev">›</span></button>';
+}
+function rangeOf(ctx) {
+  if (ctx === "overview") return { start: curWeekStart(), end: state.data.quota.reset_at, cur: true };
+  if (ctx === "weekly") return { start: state.weekStart, end: state.weekStart + WEEK, cur: false };
+  return { start: state.dayStart, end: state.dayStart + 86400, cur: false };
+}
+function rangeLabel(ctx) {
+  var r = rangeOf(ctx);
+  if (ctx === "daily") {
+    var d = tzDate(r.start), wd = "日一二三四五六"[d.getUTCDay()];
+    return d.getUTCFullYear() + "年" + (d.getUTCMonth() + 1) + "月" + d.getUTCDate() + "日 周" + wd;
+  }
+  return fmtMD(r.start) + " - " + fmtMD(r.end);
+}
+function renderOverview() {
+  var q = state.data.quota, r = rangeOf("overview"), s = sumRange(r.start, Math.min(r.end, q.stats_at + 3600));
+  var remain = '<div class="remain">剩余 ' + fmtPct(100 - q.free_used_pct) + ' · ' +
+    fmtMDHM(q.reset_at) + ' 重置</div>';
+  return quotaCard({
+    freePct: q.free_used_pct, statsTs: q.stats_at, remainHtml: remain,
+    total: s.total, extra: extraUsage(r.start, r.end, true),
+    extraNoteKey: "额外额度使用量-week"
+  }) +
+  '<section class="card"><div class="card-label">额外额度剩余</div>' +
+  '<div class="extra-balance">' + fmtTokens(q.extra_balance_tokens) + '</div></section>' +
+  entryRows("overview");
+}
+function renderWeekly() {
+  var weeks = weekStarts().filter(function (w) { return w !== curWeekStart(); });
+  if (!weeks.length)
+    return '<div class="state-msg">暂无已结束的周，本周数据在「本周概览」里。</div>';
+  if (state.weekStart === null || weeks.indexOf(state.weekStart) < 0)
+    state.weekStart = weeks[weeks.length - 1];
+  var r = rangeOf("weekly"), s = sumRange(r.start, r.end);
+  var selector = '<div class="selector"><button class="range" id="pick-period" aria-label="选择周期">' +
+    '<span class="d1">' + fmtMD(r.start) + ' -</span>' +
+    '<span class="d2">' + fmtMD(r.end) + '</span></button></div>';
+  return quotaCard({
+    selectorHtml: selector, freePct: freePctWeek(r.start),
+    statsTs: statsTimeFor(r.end, false), total: s.total,
+    extra: extraUsage(r.start, r.end, false), extraNoteKey: "额外额度使用量-week"
+  }) + entryRows("weekly");
+}
+function dayBounds() {
+  var cov = state.data.coverage;
+  return { first: dayStartOf(cov.start_hour), last: dayStartOf(state.data.quota.stats_at) };
+}
+function renderDaily() {
+  var b = dayBounds();
+  if (state.dayStart === null) state.dayStart = b.last;
+  state.dayStart = Math.max(b.first, Math.min(b.last, state.dayStart));
+  var r = rangeOf("daily"), s = sumRange(r.start, r.end);
+  var isToday = state.dayStart === b.last;
+  var selector = '<div class="selector">' +
+    '<button class="arrow-btn" id="day-prev" ' + (state.dayStart <= b.first ? "disabled" : "") +
+    ' aria-label="前一天">‹</button>' +
+    '<button class="range" id="pick-date" aria-label="选择日期">' +
+    '<span class="d1">' + esc(rangeLabel("daily")) + '</span></button>' +
+    '<button class="arrow-btn" id="day-next" ' + (state.dayStart >= b.last ? "disabled" : "") +
+    ' aria-label="后一天">›</button></div>';
+  return quotaCard({
+    selectorHtml: selector, freePct: freePctDay(r.start),
+    statsTs: statsTimeFor(r.end, isToday), total: s.total,
+    extra: extraUsage(r.start, r.end, isToday), extraNoteKey: "额外额度使用量-day"
+  }) + entryRows("daily");
+}
+function renderTabs() {
+  $("tabs").innerHTML = TABS.map(function (t, i) {
+    return '<button class="tab' + (state.tab === i ? " sel" : "") + '" data-tab="' + i + '">' + t + '</button>';
+  }).join("");
+}
+function render() {
+  renderTabs();
+  var main = $("main");
+  if (!state.data) { main.innerHTML = '<div class="state-msg">加载中…</div>'; return; }
+  if (!state.data.quota) {
+    main.innerHTML = '<div class="state-msg">暂无统计数据，点右上角「刷新」重新统计。</div>';
+    return;
+  }
+  main.innerHTML = [renderOverview, renderWeekly, renderDaily, renderTrend][state.tab]();
+  bindMain();
+}
+/* ---------- 使用量走势 ---------- */
+function trendSeries() {
+  var t = state.trend, cov = state.data.coverage, pts = [], i;
+  if (t.mode === "week") {
+    var weeks = weekStarts();
+    /* 覆盖前多放两周无数据点，演示 / 呈现断线 */
+    var all = [weeks[0] - 2 * WEEK, weeks[0] - WEEK].concat(weeks);
+    for (i = 0; i < all.length; i++) {
+      var ws = all[i], inCov = ws + WEEK > cov.start_hour;
+      var v = null;
+      if (inCov) {
+        if (t.metric === "total") v = sumRange(ws, ws + WEEK).total;
+        else if (t.metric === "free") v = freePctWeek(ws);
+        else v = extraUsage(ws, ws + WEEK, ws === curWeekStart());
+      }
+      pts.push({ start: ws, end: ws + WEEK, value: v,
+        label: fmtMD(ws).replace("月", "/").replace("日", "") + "-" +
+               fmtMD(ws + WEEK).replace("月", "/").replace("日", ""),
+        full: fmtMD(ws) + " - " + fmtMD(ws + WEEK) });
+    }
+  } else {
+    var b = dayBounds(), first = b.first - 6 * 86400;   // 覆盖前一周无数据，断线
+    for (var ds = first; ds <= b.last; ds += 86400) {
+      var inCovD = ds + 86400 > cov.start_hour;
+      var vd = null;
+      if (inCovD) {
+        if (t.metric === "total") vd = sumRange(ds, ds + 86400).total;
+        else if (t.metric === "free") vd = freePctDay(ds);
+        else vd = extraUsage(ds, ds + 86400, ds === b.last);
+      }
+      pts.push({ start: ds, end: ds + 86400, value: vd,
+        label: fmtMD(ds).replace("月", "/").replace("日", ""),
+        full: rangeLabelDay(ds) });
+    }
+  }
+  return pts;
+}
+function rangeLabelDay(ds) {
+  var d = tzDate(ds), wd = "日一二三四五六"[d.getUTCDay()];
+  return d.getUTCFullYear() + "年" + (d.getUTCMonth() + 1) + "月" + d.getUTCDate() + "日 周" + wd;
+}
+function trendFmt(v) {
+  return state.trend.metric === "free" ? fmtPct(Math.round(v)) : fmtTokens(Math.round(v));
+}
+function renderTrend() {
+  var t = state.trend;
+  var ranges = t.mode === "day" ? [7, 30, 90, 0] : [4, 8, 0];
+  var rangeLabel = function (n) {
+    return n === 0 ? "全部" : n + (t.mode === "day" ? "日" : "周");
+  };
+  var html = '<section class="card">' +
+    '<div class="caps">' +
+    '<button class="cap' + (t.mode === "week" ? " sel" : "") + '" data-trend-mode="week">每周</button>' +
+    '<button class="cap' + (t.mode === "day" ? " sel" : "") + '" data-trend-mode="day">每日</button>' +
+    '<span class="spacer"></span>' +
+    [["total", "总使用量"], ["free", "免费额度"], ["extra", "额外额度"]].map(function (m) {
+      return '<button class="cap' + (t.metric === m[0] ? " sel" : "") +
+        '" data-trend-metric="' + m[0] + '">' + m[1] + '</button>';
+    }).join("") + '</div>' +
+    '<div class="caps">' + ranges.map(function (n) {
+      return '<button class="cap' + (t.range === n ? " sel" : "") +
+        '" data-trend-range="' + n + '">' + rangeLabel(n) + '</button>';
+    }).join("") + '</div>' +
+    '<div id="trend-chart">' + trendChartSvg() + '</div>' +
+    '<div class="trend-hint">左右拖动查看不同时间的数据，点击数据点查看数值</div>';
+  if (t.tip) {
+    html += '<div class="trend-tip"><span>' + esc(t.tip.full) + ' · ' +
+      (t.tip.value === null ? "无数据" : trendFmt(t.tip.value)) + '</span>' +
+      (t.tip.value === null ? "" :
+        '<button id="trend-jump">查看' + (t.mode === "week" ? "该周期" : "该日") + ' ›</button>') +
+      '</div>';
+  }
+  return html + '</section>';
+}
+function trendWindow(pts) {
+  var t = state.trend;
+  if (!t.view) {
+    var count = t.range === 0 ? pts.length : Math.min(t.range, pts.length);
+    t.view = { start: pts.length - count, count: count };
+  }
+  t.view.count = Math.max(2, Math.min(pts.length, t.view.count));
+  t.view.start = Math.max(0, Math.min(pts.length - t.view.count, t.view.start));
+  return pts.slice(t.view.start, t.view.start + t.view.count);
+}
+function trendChartSvg() {
+  var pts = trendSeries(), view = trendWindow(pts);
+  var W = 820, H = 340, L = 74, R = 16, T = 14, B = 52;
+  var vals = view.filter(function (p) { return p.value !== null; })
+                 .map(function (p) { return p.value; });
+  var max = vals.length ? Math.max.apply(null, vals) : 1;
+  var min = vals.length ? Math.min(0, Math.min.apply(null, vals)) : 0;
+  if (max === min) max = min + 1;
+  var x = function (i) { return L + (W - L - R) * (view.length === 1 ? .5 : i / (view.length - 1)); };
+  var y = function (v) { return T + (H - T - B) * (1 - (v - min) / (max - min)); };
+  var svg = '<svg class="trend-svg" id="trend-svg" viewBox="0 0 ' + W + ' ' + H +
+    '" role="img" aria-label="使用量走势图">';
+  for (var g = 0; g < 5; g++) {                       // 左侧 5 档纵轴 + 虚线网格
+    var gv = min + (max - min) * g / 4, gy = y(gv);
+    svg += '<line x1="' + L + '" y1="' + gy + '" x2="' + (W - R) + '" y2="' + gy +
+      '" stroke="var(--border)" stroke-dasharray="4 4"/>' +
+      '<text x="' + (L - 8) + '" y="' + (gy + 4) + '" font-size="11" text-anchor="end" fill="var(--muted)">' +
+      esc(trendFmt(gv)) + '</text>';
+  }
+  var seg = [];
+  function flush() {
+    if (seg.length > 1)
+      svg += '<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="' +
+        seg.join(" ") + '"/>';
+    seg = [];
+  }
+  view.forEach(function (p, i) {
+    if (p.value === null) { flush(); return; }        // 无数据处断线
+    seg.push(x(i).toFixed(1) + "," + y(p.value).toFixed(1));
+  });
+  flush();
+  var labelEvery = Math.ceil(view.length / 8);
+  view.forEach(function (p, i) {
+    if (p.value !== null)
+      svg += '<circle cx="' + x(i) + '" cy="' + y(p.value) + '" r="4" fill="var(--accent)" ' +
+        'data-trend-point="' + (state.trend.view.start + i) + '" style="cursor:pointer"/>';
+    if (i % labelEvery === 0 || i === view.length - 1) {
+      if (state.trend.mode === "week")
+        svg += '<text x="' + x(i) + '" y="' + (H - 30) + '" font-size="11" fill="var(--muted)" ' +
+          'text-anchor="end" transform="rotate(-30 ' + x(i) + ' ' + (H - 30) + ')">' +
+          esc(p.label) + '</text>';
+      else
+        svg += '<text x="' + x(i) + '" y="' + (H - 30) + '" font-size="11" fill="var(--muted)" ' +
+          'text-anchor="middle">' + esc(p.label) + '</text>';
+    }
+  });
+  return svg + '</svg>';
+}
+function bindTrend() {
+  var svg = $("trend-svg");
+  if (!svg) return;
+  var pts = trendSeries();
+  var drag = state.trend._drag || (state.trend._drag = { pointers: {}, start: null, pinch: 0, moved: false });
+  svg.onpointerdown = function (e) {
+    drag.pointers[e.pointerId] = e.clientX; drag.moved = false;
+    drag.start = { x: e.clientX, start: state.trend.view.start, count: state.trend.view.count };
+    var ids = Object.keys(drag.pointers);
+    if (ids.length === 2) drag.pinch = Math.abs(drag.pointers[ids[0]] - drag.pointers[ids[1]]);
+  };
+  window.onpointermove = function (e) {
+    if (!(e.pointerId in drag.pointers) || !drag.start) return;
+    drag.pointers[e.pointerId] = e.clientX;
+    var ids = Object.keys(drag.pointers);
+    var chart = $("trend-chart");
+    if (!chart) return;
+    if (ids.length === 2) {                            // 双指捏合缩放
+      var dist = Math.abs(drag.pointers[ids[0]] - drag.pointers[ids[1]]);
+      if (drag.pinch > 0 && Math.abs(dist - drag.pinch) > 24) {
+        var zoomIn = dist > drag.pinch;
+        drag.pinch = dist; drag.moved = true;
+        zoomTrend(zoomIn ? -2 : 2, pts.length);
+      }
+      return;
+    }
+    if (state.trend.view.count >= pts.length) return;  // 全部不可拖
+    var dx = e.clientX - drag.start.x;
+    if (Math.abs(dx) > 4) drag.moved = true;
+    var perPoint = chart.getBoundingClientRect().width / Math.max(1, drag.start.count - 1);
+    var ns = drag.start.start - Math.round(dx / perPoint);
+    if (ns !== state.trend.view.start) {
+      state.trend.view.start = ns;
+      trendWindow(pts);
+      chart.innerHTML = trendChartSvg(); bindTrend();
+    }
+  };
+  window.onpointerup = window.onpointercancel = function (e) {
+    var wasDrag = e.pointerId in drag.pointers;
+    delete drag.pointers[e.pointerId];
+    if (wasDrag && !drag.moved && e.target.dataset && e.target.dataset.trendPoint !== undefined) {
+      state.trend.tip = pts[Number(e.target.dataset.trendPoint)];
+      render();
+    }
+    if (!Object.keys(drag.pointers).length) drag.start = null;
+  };
+  svg.onwheel = function (e) {                         // PC 滚轮缩放
+    e.preventDefault();
+    zoomTrend(e.deltaY > 0 ? 2 : -2, pts.length);
+  };
+}
+function zoomTrend(delta, total) {
+  var t = state.trend;
+  t.view.count = Math.max(2, Math.min(total, t.view.count + delta));
+  t.range = -1;                                        // 手动缩放取消胶囊高亮
+  trendWindow(trendSeries());
+  render();
+}
+/* ---------- 浮窗 ---------- */
+function openSheet(html) {
+  $("sheet").innerHTML = html;
+  $("overlay").hidden = false;
+}
+function closeSheet() { $("overlay").hidden = true; state.pieSel = null; }
+function sheetHead(title, sub) {
+  return '<div class="sheet-head"><div><div class="sheet-title">' + esc(title) + '</div>' +
+    (sub ? '<div class="sheet-sub">' + esc(sub) + '</div>' : '') +
+    '</div><button class="close-x" data-close aria-label="关闭">×</button></div>';
+}
+function openNote(key, title) {
+  var body = NOTES[key];
+  var html = Array.isArray(body)
+    ? '<ul>' + body.map(function (li) { return '<li>' + esc(li) + '</li>'; }).join("") + '</ul>'
+    : esc(body || "");
+  $("note-sheet").innerHTML =
+    '<div class="sheet-head"><div class="sheet-title">' + esc(title) + '</div>' +
+    '<button class="close-x" data-close-note aria-label="关闭">×</button></div>' +
+    '<div class="sheet-body note-body">' + html + '</div>';
+  $("note-overlay").hidden = false;
+}
+function closeNote() { $("note-overlay").hidden = true; }
+
+/* 分类明细 */
+function detailRows(ctx) {
+  var r = rangeOf(ctx), s = sumRange(r.start, r.end), ex = state.expand[ctx];
+  if (!s.total) return '<div class="empty-note">没有使用记录，总使用量为 0</div>';
+  var html = '<div class="tree">';
+  CATS.forEach(function (cat) {
+    var v = s.byCat[cat.id] || 0, open = !!ex[cat.id];
+    html += '<button class="trow" data-expand="' + cat.id + '">' +
+      '<span class="caret">' + (cat.subs.length ? (open ? "▾" : "▸") : "") + '</span>' +
+      '<span class="dot" style="background:' + cat.color + '"></span>' +
+      '<span class="tname">' + cat.name + noteBtn(cat.name, cat.name) + '</span>' +
+      '<span class="tval"><b>' + fmtShare(v, s.total) + '</b> · ' + fmtTokens(v) + '</span></button>';
+    if (!open) return;
+    cat.subs.forEach(function (sub) {
+      var sv = s.bySub[cat.id + "/" + sub.id] || 0, sOpen = !!ex[cat.id + "/" + sub.id];
+      var expandable = sub.id === "side";
+      html += '<button class="trow l2" ' + (expandable ? 'data-expand="' + cat.id + "/" + sub.id + '"' : "") + '>' +
+        '<span class="caret">' + (expandable ? (sOpen ? "▾" : "▸") : "") + '</span>' +
+        '<span class="tname">' + sub.name + noteBtn(sub.name, sub.name) + '</span>' +
+        '<span class="tval"><b>' + fmtShare(sv, s.total) + '</b> · ' + fmtTokens(sv) + '</span></button>';
+      if (expandable && sOpen) {
+        Object.keys(s.byProj).sort(function (a, b) { return s.byProj[b] - s.byProj[a]; })
+          .forEach(function (p) {
+            html += '<div class="trow l3 static"><span class="caret"></span>' +
+              '<span class="tname">' + esc(p) + '</span>' +
+              '<span class="tval">' + fmtTokens(s.byProj[p]) + '</span></div>';
+          });
+      }
+    });
+  });
+  return html + '</div>';
+}
+function openDetail(ctx) {
+  openSheet(sheetHead("分类明细", rangeLabel(ctx)) +
+    '<div class="sheet-body" id="detail-body">' + detailRows(ctx) + '</div>');
+  $("sheet").dataset.ctx = ctx;
+}
+
+/* 分类饼图 */
+function pieSvg(ctx) {
+  var r = rangeOf(ctx), s = sumRange(r.start, r.end);
+  if (!s.total) return '<div class="empty-note">没有使用记录，总使用量为 0</div>';
+  var cx = 190, cy = 170, rad = 118, angle = -Math.PI / 2, parts = "", labels = "";
+  CATS.forEach(function (cat) {
+    var v = s.byCat[cat.id] || 0;
+    if (!v) return;                                    // 零值分类不画扇区
+    var sweep = v / s.total * Math.PI * 2, a0 = angle, a1 = angle + sweep;
+    var mid = (a0 + a1) / 2;
+    var sel = state.pieSel === cat.id;
+    var off = sel ? 12 : 0;
+    var ox = Math.cos(mid) * off, oy = Math.sin(mid) * off;
+    var x0 = cx + ox + rad * Math.cos(a0), y0 = cy + oy + rad * Math.sin(a0);
+    var x1 = cx + ox + rad * Math.cos(a1), y1 = cy + oy + rad * Math.sin(a1);
+    var large = sweep > Math.PI ? 1 : 0;
+    var path = sweep >= Math.PI * 2 - 1e-6
+      ? '<circle cx="' + (cx + ox) + '" cy="' + (cy + oy) + '" r="' + rad + '"'
+      : '<path d="M' + (cx + ox) + ' ' + (cy + oy) + ' L' + x0.toFixed(1) + ' ' + y0.toFixed(1) +
+        ' A' + rad + ' ' + rad + ' 0 ' + large + ' 1 ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' Z"';
+    parts += path + ' fill="' + cat.color + '" data-pie="' + cat.id + '" style="cursor:pointer" opacity="' +
+      (state.pieSel && !sel ? .35 : 1) + '"/>';
+    var share = fmtShare(v, s.total), lx, ly, anchor;
+    if (sweep > 0.55) {                                // 大扇区内标注
+      lx = cx + ox + rad * .62 * Math.cos(mid); ly = cy + oy + rad * .62 * Math.sin(mid);
+      labels += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) +
+        '" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff" pointer-events="none">' +
+        cat.name + ' ' + share + '</text>';
+    } else {                                           // 小扇区外置引线标注
+      var ex = cx + ox + (rad + 8) * Math.cos(mid), ey = cy + oy + (rad + 8) * Math.sin(mid);
+      lx = cx + ox + (rad + 26) * Math.cos(mid); ly = cy + oy + (rad + 26) * Math.sin(mid);
+      anchor = Math.cos(mid) >= 0 ? "start" : "end";
+      labels += '<polyline points="' + ex.toFixed(1) + ',' + ey.toFixed(1) + ' ' +
+        lx.toFixed(1) + ',' + ly.toFixed(1) + '" fill="none" stroke="var(--muted)"/>' +
+        '<text x="' + (lx + (anchor === "start" ? 4 : -4)).toFixed(1) + '" y="' + (ly + 4).toFixed(1) +
+        '" font-size="13" text-anchor="' + anchor + '" fill="var(--ink)" pointer-events="none">' +
+        cat.name + ' ' + share + '</text>';
+    }
+    angle = a1;
+  });
+  return '<div class="pie-wrap"><svg viewBox="0 0 380 340" width="380" role="img" aria-label="分类饼图">' +
+    parts + labels + '</svg></div>';
+}
+function pieDetail(ctx) {
+  if (!state.pieSel) return "";
+  var r = rangeOf(ctx), s = sumRange(r.start, r.end);
+  var cat = CATS.filter(function (c) { return c.id === state.pieSel; })[0];
+  var v = s.byCat[cat.id] || 0, ex = state.expand[ctx];
+  var html = '<div class="pie-detail"><div class="head-row">' +
+    '<span class="dot" style="background:' + cat.color + '"></span>' + cat.name +
+    '<span class="tval"><b>' + fmtShare(v, s.total) + '</b> · ' + fmtTokens(v) + '</span></div>';
+  cat.subs.forEach(function (sub) {
+    var sv = s.bySub[cat.id + "/" + sub.id] || 0;
+    var expandable = sub.id === "side", open = !!ex["pie/" + sub.id];
+    html += '<button class="sub-row' + (expandable ? "" : " static") + '"' +
+      (expandable ? ' data-pie-expand="' + sub.id + '"' : "") + '>' +
+      '<span class="caret">' + (expandable ? (open ? "▾" : "▸") : "") + '</span>' +
+      '<span class="tname">' + sub.name + '</span>' +
+      '<span class="tval"><b>' + fmtShare(sv, s.total) + '</b> · ' + fmtTokens(sv) + '</span></button>';
+    if (expandable && open)
+      Object.keys(s.byProj).sort(function (a, b) { return s.byProj[b] - s.byProj[a]; })
+        .forEach(function (p) {
+          html += '<div class="sub-row static proj-row"><span class="tname">' + esc(p) + '</span>' +
+            '<span class="tval">' + fmtTokens(s.byProj[p]) + '</span></div>';
+        });
+  });
+  return html + '</div>';
+}
+function openPie(ctx) {
+  state.pieSel = null;                                 // 重开重置为未选中
+  openSheet(sheetHead("分类饼图", rangeLabel(ctx)) +
+    '<div class="sheet-body"><div class="pie-hint">点击分类可以查看明细</div>' +
+    '<div id="pie-body">' + pieSvg(ctx) + pieDetail(ctx) + '</div></div>');
+  $("sheet").dataset.ctx = ctx;
+}
+function refreshPie(ctx) { $("pie-body").innerHTML = pieSvg(ctx) + pieDetail(ctx); }
+
+/* 选择周期 */
+function openPeriod() {
+  var weeks = weekStarts().filter(function (w) { return w !== curWeekStart(); }).reverse();
+  var groups = {}, order = [];
+  weeks.forEach(function (w) {
+    var d = tzDate(w), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1;
+    var key = y + "-" + m;
+    if (!groups[key]) { groups[key] = { y: y, m: m, weeks: [] }; order.push(key); }
+    groups[key].weeks.push(w);
+  });
+  var curKey = order[0];
+  var html = sheetHead("选择周期") + '<div class="sheet-body">';
+  var years = [];
+  order.forEach(function (k) { if (years.indexOf(groups[k].y) < 0) years.push(groups[k].y); });
+  years.forEach(function (y) {
+    var yOpen = state.periodOpen["y" + y] !== false;
+    html += '<div class="period-group"><button class="period-head" data-period-toggle="y' + y + '">' +
+      y + '年<span class="caret">' + (yOpen ? "▾" : "▸") + '</span></button>';
+    if (yOpen) order.filter(function (k) { return groups[k].y === y; }).forEach(function (k) {
+      var g = groups[k];
+      var mOpen = state.periodOpen[k] !== undefined ? state.periodOpen[k] : k === curKey;
+      html += '<button class="period-head month" data-period-toggle="' + k + '">' +
+        g.m + '月<span class="caret">' + (mOpen ? "▾" : "▸") + '</span></button>';
+      if (mOpen) g.weeks.forEach(function (w) {
+        var sel = w === state.weekStart;
+        html += '<button class="period-item" data-pick-week="' + w + '">' +
+          '<span class="check">' + (sel ? "✓" : "") + '</span>' +
+          '<span>' + fmtMD(w) + ' - ' + fmtMD(w + WEEK) + '</span>' +
+          '<span class="tval">' + fmtTokens(sumRange(w, w + WEEK).total) + '</span></button>';
+      });
+    });
+    html += '</div>';
+  });
+  openSheet(html + '</div>');
+}
+
+/* 选择日期 */
+function openCalendar() {
+  var b = dayBounds();
+  if (!state.calMonth) {
+    var d0 = tzDate(state.dayStart);
+    state.calMonth = { y: d0.getUTCFullYear(), m: d0.getUTCMonth() };
+  }
+  var y = state.calMonth.y, m = state.calMonth.m;
+  var first = dayStartOf(Date.UTC(y, m, 1) / 1000 - tzOff() + 43200);
+  var firstDow = tzDate(first).getUTCDay();
+  var daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  var minMonth = tzDate(b.first), maxMonth = tzDate(b.last);
+  var canPrev = y > minMonth.getUTCFullYear() || (y === minMonth.getUTCFullYear() && m > minMonth.getUTCMonth());
+  var canNext = y < maxMonth.getUTCFullYear() || (y === maxMonth.getUTCFullYear() && m < maxMonth.getUTCMonth());
+  var html = sheetHead("选择日期") + '<div class="sheet-body">' +
+    '<div class="cal-head"><button class="arrow-btn" id="cal-prev" ' + (canPrev ? "" : "disabled") +
+    ' aria-label="上个月">‹</button><div class="cal-title">' + y + '年' + (m + 1) + '月</div>' +
+    '<button class="arrow-btn" id="cal-next" ' + (canNext ? "" : "disabled") +
+    ' aria-label="下个月">›</button></div><div class="cal-grid">' +
+    "日一二三四五六".split("").map(function (w) {
+      return '<div class="cal-wd">周' + w + '</div>';
+    }).join("");
+  for (var i = 0; i < firstDow; i++) html += '<span></span>';
+  for (var d = 1; d <= daysInMonth; d++) {
+    var ds = first + (d - 1) * 86400;
+    var ok = ds >= b.first && ds <= b.last;
+    html += '<button class="cal-day' + (ds === state.dayStart ? " sel" : "") +
+      (ds === b.last ? " today" : "") + '" data-pick-day="' + ds + '" ' +
+      (ok ? "" : "disabled") + '>' + d + '</button>';
+  }
+  html += '</div><div class="cal-foot">覆盖范围内的日子可选；覆盖之前与未来的日子不可选。</div></div>';
+  openSheet(html);
+  $("cal-prev").onclick = function () {
+    state.calMonth.m--; if (state.calMonth.m < 0) { state.calMonth.m = 11; state.calMonth.y--; }
+    openCalendar();
+  };
+  $("cal-next").onclick = function () {
+    state.calMonth.m++; if (state.calMonth.m > 11) { state.calMonth.m = 0; state.calMonth.y++; }
+    openCalendar();
+  };
+}
+/* ---------- 事件与初始化 ---------- */
+function toast(msg) {
+  var t = $("toast");
+  t.textContent = msg; t.hidden = false;
+  setTimeout(function () { t.hidden = true; }, 2600);
+}
+function applyTheme() {
+  var pref = state.prefs.theme;
+  var dark = pref === "dark" ||
+    (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  var label = dark ? "切换到浅色模式" : "切换到深色模式";
+  $("btn-theme").title = label;
+  $("btn-theme").setAttribute("aria-label", label);
+}
+function setPref(patch) {
+  Object.assign(state.prefs, patch);
+  savePrefs(patch);
+  applyTheme();
+  if (state.data && state.data.quota) {
+    if (patch.tz) { state.dayStart = null; state.calMonth = null; state.trend.view = null; state.trend.tip = null; }
+    render();
+  }
+}
+function openPop(kind) {
+  var pop = $("pop");
+  var items = kind === "unit"
+    ? UNITS.map(function (u) { return { id: u.id, label: u.label, sel: state.prefs.unit === u.id }; })
+    : Object.keys(TZS).map(function (k) {
+        return { id: k, label: TZS[k].label, sel: state.prefs.tz === k };
+      });
+  pop.innerHTML = items.map(function (it) {
+    return '<button data-pop="' + kind + '" data-value="' + it.id + '" class="' +
+      (it.sel ? "sel" : "") + '"><span>' + esc(it.label) + '</span>' +
+      (it.sel ? '<span>✓</span>' : '') + '</button>';
+  }).join("");
+  pop.hidden = false;
+}
+function bindMain() {
+  document.querySelectorAll("[data-open]").forEach(function (el) {
+    el.onclick = function () {
+      if (el.dataset.open === "detail") openDetail(el.dataset.ctx);
+      else openPie(el.dataset.ctx);
+    };
+  });
+  var pp = $("pick-period");
+  if (pp) pp.onclick = openPeriod;
+  var pd = $("pick-date");
+  if (pd) pd.onclick = function () { state.calMonth = null; openCalendar(); };
+  var prev = $("day-prev"), next = $("day-next");
+  if (prev) prev.onclick = function () { state.dayStart -= 86400; state.pieSel = null; render(); };
+  if (next) next.onclick = function () { state.dayStart += 86400; state.pieSel = null; render(); };
+  document.querySelectorAll("[data-trend-mode]").forEach(function (el) {
+    el.onclick = function () {
+      state.trend.mode = el.dataset.trendMode;
+      state.trend.range = state.trend.mode === "day" ? 30 : 0;
+      state.trend.view = null; state.trend.tip = null; render();
+    };
+  });
+  document.querySelectorAll("[data-trend-metric]").forEach(function (el) {
+    el.onclick = function () { state.trend.metric = el.dataset.trendMetric; state.trend.tip = null; render(); };
+  });
+  document.querySelectorAll("[data-trend-range]").forEach(function (el) {
+    el.onclick = function () {
+      state.trend.range = Number(el.dataset.trendRange);
+      state.trend.view = null; render();
+    };
+  });
+  var jump = $("trend-jump");
+  if (jump) jump.onclick = function () {
+    var tip = state.trend.tip;
+    if (state.trend.mode === "week") {
+      if (tip.start === curWeekStart()) state.tab = 0;
+      else { state.weekStart = tip.start; state.expand.weekly = {}; state.tab = 1; }
+    } else { state.dayStart = tip.start; state.tab = 2; }
+    state.pieSel = null; render();
+  };
+  if (state.tab === 3) bindTrend();
+}
+document.addEventListener("click", function (e) {
+  var el = e.target.closest("[data-note],[data-close],[data-close-note],[data-expand]," +
+    "[data-pie],[data-pie-expand],[data-pick-week],[data-pick-day],[data-period-toggle]," +
+    "[data-pop],[data-tab],#btn-unit,#btn-tz,#btn-theme,#btn-refresh,#confirm-refresh,#cancel-refresh");
+  if (!e.target.closest(".icon-btns")) $("pop").hidden = true;
+  if (!el) {
+    if (e.target === $("overlay")) closeSheet();
+    if (e.target === $("note-overlay")) closeNote();
+    return;
+  }
+  var ctx = $("sheet").dataset.ctx;
+  if (el.dataset.note) { e.stopPropagation(); openNote(el.dataset.note, el.dataset.noteTitle); }
+  else if (el.hasAttribute("data-close")) closeSheet();
+  else if (el.hasAttribute("data-close-note")) closeNote();
+  else if (el.dataset.expand) {
+    var ex = state.expand[ctx];
+    ex[el.dataset.expand] = !ex[el.dataset.expand];
+    $("detail-body").innerHTML = detailRows(ctx);
+  } else if (el.dataset.pie) {
+    state.pieSel = state.pieSel === el.dataset.pie ? null : el.dataset.pie;
+    refreshPie(ctx);
+  } else if (el.dataset.pieExpand) {
+    var ex2 = state.expand[ctx], k = "pie/" + el.dataset.pieExpand;
+    ex2[k] = !ex2[k]; refreshPie(ctx);
+  } else if (el.dataset.pickWeek) {
+    state.weekStart = Number(el.dataset.pickWeek);
+    state.expand.weekly = {}; state.pieSel = null;       // 切周重置展开与饼图选中
+    closeSheet(); render();
+  } else if (el.dataset.pickDay) {
+    state.dayStart = Number(el.dataset.pickDay);
+    state.pieSel = null; closeSheet(); render();
+  } else if (el.dataset.periodToggle) {
+    var key = el.dataset.periodToggle;
+    var cur = state.periodOpen[key];
+    state.periodOpen[key] = cur === undefined ? false : !cur;
+    openPeriod();
+  } else if (el.dataset.pop) {
+    var patch = {};
+    patch[el.dataset.pop] = el.dataset.value;
+    $("pop").hidden = true;
+    setPref(patch);
+  } else if (el.dataset.tab !== undefined && el.classList.contains("tab")) {
+    state.tab = Number(el.dataset.tab); render();
+  } else if (el.id === "btn-unit") openPop("unit");
+  else if (el.id === "btn-tz") openPop("tz");
+  else if (el.id === "btn-theme") {
+    var dark = document.documentElement.dataset.theme === "dark";
+    setPref({ theme: dark ? "light" : "dark" });
+  } else if (el.id === "btn-refresh") {
+    openSheet(sheetHead("刷新") +
+      '<div class="sheet-body confirm-body">重新统计会消耗少量额度，确定刷新吗？' +
+      '<div class="confirm-actions"><button class="btn" id="cancel-refresh">取消</button>' +
+      '<button class="btn primary" id="confirm-refresh">确定刷新</button></div></div>');
+    $("sheet").classList.add("confirm-sheet");
+  } else if (el.id === "cancel-refresh") {
+    $("sheet").classList.remove("confirm-sheet"); closeSheet();
+  } else if (el.id === "confirm-refresh") {
+    $("sheet").classList.remove("confirm-sheet"); closeSheet();
+    toast("正在重新统计…");
+    requestRefresh().then(function () { return loadData(); }).then(function (d) {
+      state.data = d; render(); toast("统计已更新");
+    }).catch(function () { toast("刷新失败，已保留旧数据"); });
+  }
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key !== "Escape") return;
+  if (!$("note-overlay").hidden) closeNote();            // Esc 只关备注，不连带底层
+  else if (!$("pop").hidden) $("pop").hidden = true;
+  else if (!$("overlay").hidden) closeSheet();
+});
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+function init() {
+  render();
+  loadData().then(function (d) {
+    state.data = d;
+    if (d.prefs) state.prefs = Object.assign({}, state.prefs, d.prefs);
+    try {
+      var cached = JSON.parse(localStorage.getItem("quota-board-prefs") || "null");
+      if (cached) state.prefs = Object.assign({}, state.prefs, cached);
+    } catch (e) {}
+    applyTheme();
+    render();
+  }).catch(function () {
+    $("main").innerHTML = '<div class="state-msg">数据加载失败。' +
+      '<button id="retry-load">重试</button></div>';
+    $("retry-load").onclick = init;
+  });
+}
+applyTheme();
+init();
+</script>
+</body>
+</html>

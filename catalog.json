@@ -1,0 +1,13 @@
+{
+  "repository": "Orainge/muse-space",
+  "spaces": [
+    {
+      "slug": "quota-usage-board",
+      "name": "额度使用看板",
+      "description": "按周 / 按日查看 Muse 额度与 token 使用量，含分类明细、分类饼图与使用量走势",
+      "version": "1.0.0",
+      "path": "spaces/quota-usage-board/",
+      "type": "fullstack"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="640" viewBox="0 0 880 640" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+<rect width="880" height="640" fill="#eef1f4"/>
+<text x="40" y="38" font-size="24" font-weight="700" fill="#16202a">额度使用看板</text>
+<circle cx="822" cy="30" r="16" fill="#ffffff" stroke="#d8dee5"/>
+<text x="822" y="35" font-size="13" text-anchor="middle" fill="#16202a">B</text>
+<circle cx="780" cy="30" r="16" fill="#ffffff" stroke="#d8dee5"/>
+<text x="780" y="35" font-size="13" text-anchor="middle" fill="#16202a">时</text>
+<circle cx="738" cy="30" r="16" fill="#ffffff" stroke="#d8dee5"/>
+<text x="738" y="35" font-size="13" text-anchor="middle" fill="#16202a">↻</text>
+<circle cx="696" cy="30" r="16" fill="#ffffff" stroke="#d8dee5"/>
+<text x="696" y="35" font-size="13" text-anchor="middle" fill="#16202a">◐</text>
+<rect x="42.0" y="68" width="196.0" height="34" rx="17" fill="#1d6fb8" stroke="#d8dee5"/>
+<text x="140.0" y="90" font-size="14" text-anchor="middle" fill="#ffffff">本周概览</text>
+<rect x="242.0" y="68" width="196.0" height="34" rx="17" fill="#ffffff" stroke="#d8dee5"/>
+<text x="340.0" y="90" font-size="14" text-anchor="middle" fill="#16202a">每周数据</text>
+<rect x="442.0" y="68" width="196.0" height="34" rx="17" fill="#ffffff" stroke="#d8dee5"/>
+<text x="540.0" y="90" font-size="14" text-anchor="middle" fill="#16202a">每日数据</text>
+<rect x="642.0" y="68" width="196.0" height="34" rx="17" fill="#ffffff" stroke="#d8dee5"/>
+<text x="740.0" y="90" font-size="14" text-anchor="middle" fill="#16202a">使用量走势</text>
+<rect x="40" y="118" width="800" height="200" rx="14" fill="#ffffff" stroke="#d8dee5"/>
+<text x="58" y="150" font-size="14" fill="#75828f">免费额度使用量</text>
+<text x="822" y="150" font-size="12" text-anchor="end" fill="#75828f">统计时间 1月1日 04:30（北京时间）</text>
+<text x="58" y="204" font-size="46" font-weight="700" fill="#16202a">42%</text>
+<rect x="58" y="222" width="764" height="10" rx="5" fill="#d8dee5"/>
+<rect x="58" y="222" width="321" height="10" rx="5" fill="#1d6fb8"/>
+<text x="58" y="256" font-size="13" fill="#75828f">剩余 58% · 1月8日 05:00 重置</text>
+<text x="58" y="284" font-size="14" fill="#16202a">总使用量 ⓘ</text>
+<text x="822" y="284" font-size="14" text-anchor="end" fill="#16202a">1.23 B</text>
+<text x="58" y="308" font-size="14" fill="#16202a">额外额度使用量 ⓘ</text>
+<text x="822" y="308" font-size="14" text-anchor="end" fill="#16202a">0.50 B</text>
+<rect x="40" y="332" width="800" height="76" rx="14" fill="#ffffff" stroke="#d8dee5"/>
+<text x="58" y="364" font-size="14" fill="#75828f">额外额度剩余</text>
+<text x="58" y="394" font-size="24" font-weight="700" fill="#16202a">20 B</text>
+<rect x="40" y="422" width="800" height="54" rx="14" fill="#ffffff" stroke="#d8dee5"/>
+<text x="58" y="456" font-size="15" fill="#16202a">分类明细</text>
+<text x="822" y="456" font-size="16" text-anchor="end" fill="#75828f">›</text>
+<rect x="40" y="488" width="800" height="54" rx="14" fill="#ffffff" stroke="#d8dee5"/>
+<text x="58" y="522" font-size="15" fill="#16202a">分类饼图</text>
+<text x="822" y="522" font-size="16" text-anchor="end" fill="#75828f">›</text>
+<text x="440.0" y="626" font-size="12" text-anchor="middle" fill="#75828f">示例数据 · 仅示意版式与文案</text>
+</svg>

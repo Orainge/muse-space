@@ -1,0 +1,29 @@
+{
+  "_说明": "脱敏结构示例：全部为假项目名与圆整假数字，仅示意数据形状，不作种子写入。空间初始为空状态，首次刷新回填使用者自己的数据。",
+  "quota": {
+    "free_used_pct": 42,
+    "extra_balance_tokens": 20000000000,
+    "reset_at": 0,
+    "stats_at": 0
+  },
+  "coverage": {
+    "start_hour": 0,
+    "end_hour": 3600
+  },
+  "hour_cats": [
+    { "hour_ts": 0, "cat1": "chat", "cat2": "main", "tokens": 100000000 },
+    { "hour_ts": 0, "cat1": "chat", "cat2": "side", "tokens": 300000000 },
+    { "hour_ts": 0, "cat1": "exec", "cat2": "subagent", "tokens": 200000000 },
+    { "hour_ts": 0, "cat1": "bg", "cat2": "feed", "tokens": 50000000 },
+    { "hour_ts": 0, "cat1": "other", "cat2": "", "tokens": 50000000 }
+  ],
+  "hour_projects": [
+    { "hour_ts": 0, "project": "示例项目甲", "tokens": 200000000 },
+    { "hour_ts": 0, "project": "示例项目乙", "tokens": 100000000 }
+  ],
+  "quota_log": [
+    { "ts": 0, "free_used_pct": 40, "extra_balance_tokens": 21000000000, "reset_at": 0 },
+    { "ts": 3600, "free_used_pct": 42, "extra_balance_tokens": 20000000000, "reset_at": 0 }
+  ],
+  "prefs": { "unit": "b", "tz": "cst", "theme": "system" }
+}
