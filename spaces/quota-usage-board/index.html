@@ -9,6 +9,20 @@
   复刻时：页面结构 / 样式 / 文案 / 交互逐字照搬本文件，只替换下方「数据适配层」，
   把示例数据换成 actions.md 的 getData 返回、savePrefs 保存偏好、requestRefresh 触发刷新。
   交互细节以 SPEC.md 为准；本文件与 SPEC.md 如有出入，以 SPEC.md 为准并回报。
+
+  【重要】新建空间的页面必须直接以本文件代码为基础：原样保留结构、样式、文案与交互，
+  只替换数据适配层。screenshots/ 预览图只是给人看的，不要按预览图做页面——
+  照图仿制样式会全变，丢失大量细节（间距、字号、浮窗、状态处理等）。
+
+  页面地图（四个页签 + 浮窗都在本文件内，按段落整理）：
+    公共骨架：<style> 全部样式、header/页签栏 DOM、renderTabs()/render()
+    页签1 本周概览：renderOverview()
+    页签2 每周数据：renderWeekly()（含选择周期浮窗 openPeriod()）
+    页签3 每日数据：renderDaily()（含选择日期浮窗 openCalendar()）
+    页签4 使用量走势：renderTrend()/trendChartSvg()/bindTrend()
+    公共浮窗：分类明细 openDetail()、分类饼图 openPie()、说明 openNote()、
+              单位/时区选择、刷新二次确认
+    数据层：EXAMPLE_DATA 示例数据 + loadData()/savePrefs()/requestRefresh() 适配层
 -->
 <style>
 :root{
@@ -626,6 +640,7 @@ function rangeLabel(ctx) {
   }
   return fmtMD(r.start) + " - " + fmtMD(r.end);
 }
+/* ===== 页签1 · 本周概览 ===== */
 function renderOverview() {
   var q = state.data.quota, r = rangeOf("overview"), s = sumRange(r.start, Math.min(r.end, q.stats_at + 3600));
   var remain = '<div class="remain">剩余 ' + fmtPct(100 - q.free_used_pct) + ' · ' +
@@ -639,6 +654,7 @@ function renderOverview() {
   '<div class="extra-balance">' + fmtTokens(q.extra_balance_tokens) + '</div></section>' +
   entryRows("overview");
 }
+/* ===== 页签2 · 每周数据 ===== */
 function renderWeekly() {
   var weeks = weekStarts().filter(function (w) { return w !== curWeekStart(); });
   if (!weeks.length)
@@ -659,6 +675,7 @@ function dayBounds() {
   var cov = state.data.coverage;
   return { first: dayStartOf(cov.start_hour), last: dayStartOf(state.data.quota.stats_at) };
 }
+/* ===== 页签3 · 每日数据 ===== */
 function renderDaily() {
   var b = dayBounds();
   if (state.dayStart === null) state.dayStart = b.last;
@@ -738,6 +755,7 @@ function rangeLabelDay(ds) {
 function trendFmt(v) {
   return state.trend.metric === "free" ? fmtPct(Math.round(v)) : fmtTokens(Math.round(v));
 }
+/* ===== 页签4 · 使用量走势 ===== */
 function renderTrend() {
   var t = state.trend;
   var ranges = t.mode === "day" ? [7, 30, 90, 0] : [4, 8, 0];
